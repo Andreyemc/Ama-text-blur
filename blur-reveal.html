@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Blur reveal — Ama</title>
+
+<!-- Google Sans Flex (variable: weight + slant axes) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:slnt,wght@-10..0,1..1000&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    /* --- brief tokens --- */
+    --rust:  #B04F13;
+    --cream: #F7EEE0;
+    --ink:   #000000;
+
+    /* derived */
+    --ink-60: rgba(0,0,0,.60);
+    --ink-40: rgba(0,0,0,.40);
+    --line:   rgba(0,0,0,.10);
+
+    /* --- effect knobs (tune these) --- */
+    --max-blur: 16px;   /* heaviest blur at the edges of the band */
+    --fade:     .55;    /* how much it also fades (0 = no fade)   */
+    --focus:    .12;    /* dead-zone near centre that stays sharp */
+    --ease-pow: 1.4;    /* >1 = blur ramps in faster off-centre   */
+    --smooth:   .18s;   /* transition so scroll + hover feel soft */
+
+    --maxw: 1180px;
+    --font: "Google Sans Flex", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+
+  html{ scroll-behavior:smooth; }
+
+  body{
+    font-family:var(--font);
+    color:var(--ink);
+    background:
+      radial-gradient(120% 90% at 80% 0%, #FBF6EC 0%, var(--cream) 42%, #EFE6D6 100%);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    overflow-x:hidden;
+  }
+
+  /* ---------- top nav (mirrors the Ama / Oura header) ---------- */
+  .nav{
+    position:fixed; inset:0 0 auto 0; z-index:50;
+    display:grid; grid-template-columns:1fr auto 1fr; align-items:center;
+    padding:22px clamp(20px,4vw,56px);
+    background:linear-gradient(to bottom, rgba(247,238,224,.86), rgba(247,238,224,0));
+    backdrop-filter:saturate(120%) blur(6px);
+  }
+  .brand{
+    font-size:26px; font-weight:500; letter-spacing:.01em;
+    font-style:italic;                 /* uses the slant axis     */
+    font-variation-settings:"slnt" -10;
+  }
+  .nav-links{
+    display:flex; gap:clamp(18px,3vw,46px); justify-self:center;
+    font-size:14px; font-weight:480; letter-spacing:.02em;
+  }
+  .nav-links a{ color:var(--ink-60); text-decoration:none; transition:color .2s; }
+  .nav-links a:hover{ color:var(--ink); }
+  .avatar{
+    justify-self:end; width:34px; height:34px; border-radius:50%;
+    display:grid; place-items:center; font-size:12px; font-weight:600; letter-spacing:.04em;
+    color:var(--cream); background:var(--rust);
+  }
+  @media (max-width:720px){ .nav-links{ display:none; } }
+
+  /* ---------- generic stage section ---------- */
+  .stage{
+    min-height:100svh;
+    display:grid; place-items:center;
+    padding:140px clamp(20px,5vw,40px) 80px;
+    text-align:center;
+  }
+  .wrap{ width:100%; max-width:var(--maxw); }
+
+  /* ---------- the headline that emerges from blur ---------- */
+  .display{
+    font-weight:420;
+    font-size:clamp(44px, 8.6vw, 132px);
+    line-height:.98;
+    letter-spacing:-.02em;
+    color:var(--ink);
+  }
+  .display .accent{
+    color:var(--rust);
+    font-style:italic;                  /* slant axis = real italic */
+    font-variation-settings:"slnt" -10;
+    font-weight:380;
+  }
+
+  .sub{
+    margin-top:34px;
+    font-size:clamp(15px,1.4vw,18px);
+    color:var(--ink-60);
+    font-weight:440;
+  }
+
+  /* the CTA pill (echoes "Why Oura") */
+  .pill{
+    margin-top:40px; display:inline-flex; align-items:center; gap:10px;
+    padding:15px 30px; border-radius:999px;
+    background:var(--ink); color:var(--cream);
+    font-size:15px; font-weight:500; letter-spacing:.01em;
+    text-decoration:none; border:none; cursor:pointer;
+    transition:transform .25s ease, opacity .25s ease;
+  }
+  .pill:hover{ transform:translateY(-2px); opacity:.92; }
+
+  /* second beat so there's room to scroll the effect in + out */
+  .beat .display{ font-size:clamp(34px,5.6vw,84px); }
+  .beat .eyebrow{
+    font-size:13px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--rust); font-weight:600; margin-bottom:22px;
+  }
+
+  /* ===========================================================
+     THE EFFECT
+     A target gets a blur amount driven by how centred it is in
+     the viewport. Centre band -> sharp; further away -> blurred
+     and slightly faded. Hover snaps it into focus. On load it
+     emerges from a heavy blur.
+     =========================================================== */
+  .reveal{
+    filter:blur(20px);
+    opacity:0;
+    transition:filter .18s ease, opacity .18s ease;
+    will-change:filter, opacity;
+  }
+  .reveal.intro{ transition:filter .95s ease, opacity .95s ease; }
+
+  /* footer hint */
+  .hint{
+    position:fixed; left:0; right:0; bottom:22px; z-index:40;
+    display:flex; justify-content:center; gap:16px; align-items:center;
+    font-size:12.5px; letter-spacing:.04em; color:var(--ink-40);
+    pointer-events:none;
+  }
+  .hint b{ color:var(--ink-60); font-weight:560; }
+  .hint .dot{ width:4px; height:4px; border-radius:50%; background:var(--ink-40); }
+  .replay{
+    pointer-events:auto; cursor:pointer; border:1px solid var(--line);
+    background:rgba(255,255,255,.5); color:var(--ink-60);
+    border-radius:999px; padding:6px 14px; font:inherit; font-size:12.5px;
+    transition:color .2s, border-color .2s;
+  }
+  .replay:hover{ color:var(--ink); border-color:rgba(0,0,0,.25); }
+
+  /* accessibility: no motion -> everything just sharp */
+  @media (prefers-reduced-motion:reduce){
+    html{ scroll-behavior:auto; }
+    .reveal{ filter:none !important; opacity:1 !important; transition:none; }
+    .hint{ display:none; }
+  }
+</style>
+</head>
+<body>
+
+  <nav class="nav">
+    <div class="brand">Ama</div>
+    <div class="nav-links">
+      <a href="#">Discover</a>
+      <a href="#">Professionals</a>
+      <a href="#">For Experts</a>
+      <a href="#">For Business</a>
+    </div>
+    <div class="avatar">AS</div>
+  </nav>
+
+  <!-- screen 1 -->
+  <section class="stage">
+    <div class="wrap">
+      <h1 class="display reveal" data-reveal>
+        Wellness that gives<br>your body <span class="accent">a voice</span>
+      </h1>
+      <p class="sub reveal" data-reveal>Coaches matched to how you actually live.</p>
+      <a class="pill reveal" data-reveal href="#more">Why Ama</a>
+    </div>
+  </section>
+
+  <!-- screen 2 (scroll room so the headline blurs back out) -->
+  <section class="stage beat" id="more">
+    <div class="wrap">
+      <div class="eyebrow reveal" data-reveal>One-to-one</div>
+      <h2 class="display reveal" data-reveal>
+        Built around <span class="accent">real life</span>,<br>not a generic plan
+      </h2>
+    </div>
+  </section>
+
+  <div class="hint">
+    <span>scroll — text sharpens at <b>centre</b></span>
+    <span class="dot"></span>
+    <span><b>hover</b> any line to focus it</span>
+    <span class="dot"></span>
+    <button class="replay" id="replay">Replay reveal</button>
+  </div>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const els = [...document.querySelectorAll('[data-reveal]')];
+  if (reduce || !els.length) return;
+
+  // read knobs from CSS so they stay in one place
+  const css = getComputedStyle(document.documentElement);
+  const MAX   = parseFloat(css.getPropertyValue('--max-blur')); // px
+  const FADE  = parseFloat(css.getPropertyValue('--fade'));
+  const FOCUS = parseFloat(css.getPropertyValue('--focus'));
+  const POW   = parseFloat(css.getPropertyValue('--ease-pow'));
+
+  let hovered = null;
+
+  // distance of an element's centre from the viewport centre,
+  // normalised to 0 (dead-on) .. 1 (a half-viewport away)
+  function offset(el){
+    const r = el.getBoundingClientRect();
+    const elC = r.top + r.height / 2;
+    const vpC = innerHeight / 2;
+    return Math.min(Math.abs(elC - vpC) / (innerHeight / 2), 1);
+  }
+
+  function paint(el){
+    if (el === hovered){                 // hover wins -> snap to sharp
+      el.style.filter = 'blur(0px)';
+      el.style.opacity = '1';
+      return;
+    }
+    let p = offset(el);
+    // dead-zone near centre stays perfectly sharp, then ramp
+    p = Math.max(0, (p - FOCUS) / (1 - FOCUS));
+    p = Math.pow(p, POW);
+    el.style.filter  = 'blur(' + (p * MAX).toFixed(2) + 'px)';
+    el.style.opacity = (1 - p * FADE).toFixed(3);
+  }
+
+  function frame(){ els.forEach(paint); }
+
+  // rAF-throttled scroll so it tracks smoothly without flooding
+  let ticking = false;
+  function onScroll(){
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => { frame(); ticking = false; });
+  }
+  addEventListener('scroll', onScroll, { passive:true });
+  addEventListener('resize', onScroll);
+
+  // hover -> focus (the interaction described in the brief)
+  els.forEach(el => {
+    el.addEventListener('pointerenter', () => { hovered = el; paint(el); });
+    el.addEventListener('pointerleave', () => { hovered = null; paint(el); });
+  });
+
+  // on-load "emerge from blur"
+  function intro(){
+    els.forEach(el => el.classList.add('intro'));      // long, soft transition
+    requestAnimationFrame(() => requestAnimationFrame(frame)); // paint -> animates in
+    setTimeout(() => els.forEach(el => el.classList.remove('intro')), 1000);
+  }
+
+  // run after fonts settle so metrics are right
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(intro);
+  else addEventListener('load', intro);
+
+  document.getElementById('replay').addEventListener('click', () => {
+    els.forEach(el => { el.style.filter = 'blur(20px)'; el.style.opacity = '0'; });
+    requestAnimationFrame(intro);
+  });
+})();
+</script>
+</body>
+</html>
